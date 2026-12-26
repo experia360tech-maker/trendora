@@ -1,9 +1,9 @@
 export type UserRole = 'super_admin' | 'vendor' | 'customer';
-export type MarketplaceUser = { id: number | string; name?: string; first_name?: string; last_name?: string; email: string; role: UserRole | 'admin'; status?: string; vendor?: { business_name?: string } };
+export type MarketplaceUser = { id: number | string; name?: string; first_name?: string; last_name?: string; email: string; phone?: string; date_of_birth?: string; gender?: string; role: UserRole | 'admin'; status?: string; vendor?: { business_name?: string } };
 export type VendorApplication = { id: number | string; business_name?: string; storeName?: string; ownerName?: string; email?: string; category?: string; website?: string; description?: string; submittedAt?: string; user?: MarketplaceUser; status: string; created_at?: string };
 export type ApiError = Error & { status?: number; fields?: Record<string, string[]> };
 
-const configuredOrigin = (import.meta.env.VITE_API_URL || 'https://trendora-api-7l0p.onrender.com').replace(/\/$/, '');
+const configuredOrigin = (import.meta.env.VITE_API_URL || 'https://trendora-api-7l0p.onrender.com').trim().replace(/\/$/, '');
 const origin = new URL(configuredOrigin).origin;
 const base = `${origin}/api/v1`;
 const tunnelHeaders = new URL(origin).hostname.endsWith('.ngrok-free.dev') ? { 'ngrok-skip-browser-warning': 'true' } : {};
@@ -40,7 +40,8 @@ export async function api<T = any>(path: string, options: RequestInit & { auth?:
   const result = response.status === 204 ? null : await response.json().catch(() => null);
   if (!response.ok) {
     if (response.status === 401 && auth) setToken(null);
-    const error = new Error(result?.message || response.statusText || 'The request could not be completed.') as ApiError;
+    const fieldMessage = result?.errors && typeof result.errors === 'object' ? Object.values(result.errors).flat().find(value => typeof value === 'string') : undefined;
+    const error = new Error(result?.message || result?.error || fieldMessage || `${response.status} ${response.statusText || 'The request could not be completed.'}`) as ApiError;
     error.status = response.status; error.fields = result?.errors || {}; throw error;
   }
   return result as T;
@@ -48,13 +49,23 @@ export async function api<T = any>(path: string, options: RequestInit & { auth?:
 
 async function makeApiError(response: Response): Promise<ApiError> {
   const result = await response.json().catch(() => null);
-  const error = new Error(result?.message || response.statusText || 'The request could not be completed.') as ApiError;
+  const fieldMessage = result?.errors && typeof result.errors === 'object' ? Object.values(result.errors).flat().find(value => typeof value === 'string') : undefined;
+    const error = new Error(result?.message || result?.error || fieldMessage || `${response.status} ${response.statusText || 'The request could not be completed.'}`) as ApiError;
   error.status = response.status; error.fields = result?.errors || {}; return error;
 }
 
 export const dataOf = <T,>(response: any): T => (response?.data ?? response) as T;
-export const rowsOf = <T,>(response: any): T[] => Array.isArray(response) ? response : Array.isArray(response?.data) ? response.data : Array.isArray(response?.items) ? response.items : [];
+export const rowsOf = <T,>(response: any): T[] => {
+  const candidates = [response, response?.data, response?.items, response?.products, response?.data?.items, response?.data?.products, response?.data?.data, response?.data?.data?.items, response?.data?.data?.products];
+  return candidates.find(Array.isArray) ?? [];
+};
 export async function login(email: string, password: string, panel: 'website' | 'vendor' | 'admin') {
-  const session = await api<{ token: string; user: MarketplaceUser }>('/auth/login', { method: 'POST', auth: false, body: JSON.stringify({ email, password, panel }) });
-  setToken(session.token,panel); localStorage.removeItem(tokenKey); return { ...session, user: normalizeUser(session.user) };
+  const response = await api<any>('/auth/login', { method: 'POST', auth: false, body: JSON.stringify({ email: email.trim(), password, panel }) });
+  const session = dataOf<any>(response);
+  const token = session?.token || session?.access_token || session?.accessToken;
+  const user = session?.user || session?.customer;
+  if (!token || !user) throw new Error('The login service did not return a complete session. Please try again or contact support.');
+  setToken(String(token), panel);
+  localStorage.removeItem(tokenKey);
+  return { ...session, token: String(token), user: normalizeUser(user) };
 }

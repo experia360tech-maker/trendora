@@ -1,0 +1,18 @@
+{
+  "name": "TRENDORA",
+  "short_name": "TRENDORA",
+  "description": "Thoughtfully chosen fashion for wherever life takes you.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#54236B",
+  "icons": [
+    {
+      "src": "./trendora-mark.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

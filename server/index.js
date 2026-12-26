@@ -20,7 +20,7 @@ try { await readFile(dataFile); } catch { await writeFile(dataFile, JSON.stringi
 const readDb = async () => JSON.parse(await readFile(dataFile, 'utf8'));
 const writeDb = async db => writeFile(dataFile, JSON.stringify(db, null, 2));
 const hash = password => scryptSync(password, 'trendora-local-marketplace', 64).toString('hex');
-const send = (res, status, body) => { res.writeHead(status, { 'content-type':'application/json; charset=utf-8' }); res.end(JSON.stringify(body)); };
+const send = (res, status, body) => { res.writeHead(status, { 'content-type':'application/json; charset=utf-8', 'cache-control':'no-store' }); res.end(JSON.stringify(body)); };
 const bodyOf = req => new Promise((ok, fail) => { let data=''; req.on('data', chunk => data+=chunk); req.on('end', () => { try { ok(data ? JSON.parse(data) : {}); } catch { fail(new Error('Invalid JSON body')); } }); req.on('error', fail); });
 const safeVendor = v => { const { passwordHash, ...publicVendor } = v; return publicVendor; };
 const currentUser = req => { const token = req.headers.authorization?.replace(/^Bearer\s+/i, ''); return token ? sessions.get(token) : null; };
@@ -58,8 +58,9 @@ createServer(async (req,res) => {
     if(url.pathname.startsWith('/api/')) return send(res,404,{error:'API route not found.'});
     const target=url.pathname==='/'?resolve(root,'dist/index.html'):resolve(root,'dist',`.${decodeURIComponent(url.pathname)}`);
     if(!target.startsWith(resolve(root,'dist')))return send(res,403,{error:'Forbidden'});
-    try { const stat=await import('node:fs/promises').then(fs=>fs.stat(target)); if(stat.isFile()){res.writeHead(200,{'content-type':mime[extname(target)]||'application/octet-stream'});createReadStream(target).pipe(res);return;} } catch {}
+    try { const stat=await import('node:fs/promises').then(fs=>fs.stat(target)); if(stat.isFile()){const hashedAsset=/\/assets\/[^/]+-[A-Za-z0-9_-]{6,}\.[^/]+$/.test(url.pathname);const cacheControl=url.pathname.endsWith('/index.html')||url.pathname==='/'?'no-store':url.pathname.endsWith('/sw.js')?'no-cache':hashedAsset?'public, max-age=31536000, immutable':'public, max-age=3600';res.writeHead(200,{'content-type':mime[extname(target)]||'application/octet-stream','cache-control':cacheControl});createReadStream(target).pipe(res);return;} } catch {}
     if(extname(url.pathname))return send(res,404,{error:'Not found.'});
-    createReadStream(resolve(root,'dist/index.html')).on('error',()=>send(res,404,{error:'Build the frontend first.'})).pipe(res);
+    try { const html=await readFile(resolve(root,'dist/index.html')); res.writeHead(200,{'content-type':'text/html; charset=utf-8','cache-control':'no-store'}); res.end(html); }
+    catch { return send(res,404,{error:'Build the frontend first.'}); }
   } catch(error) { console.error(error); if(!res.headersSent)send(res,500,{error:'The marketplace API could not complete that request.'}); }
 }).listen(port,()=>console.log(`TRENDORA API running on http://localhost:${port}`));

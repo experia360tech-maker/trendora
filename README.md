@@ -1,35 +1,24 @@
 # TRENDORA
 
-React, TypeScript, Redux Toolkit storefront with a local Node API for vendor onboarding and admin approval.
-
-**Live website:** [https://prernaingale501-bit.github.io/trendora/](https://prernaingale501-bit.github.io/trendora/)
-
-The site deploys from `main` whenever a commit is pushed.
+Trendora storefront and operations UI built with React, TypeScript and Redux Toolkit. The frontend uses the Marketplace API v1 service at `https://trendora-api-7l0p.onrender.com` by default.
 
 ## Run locally
 
-Start both the API and Vite together:
-
 ```sh
+npm install
 npm run dev
 ```
 
-The Vite server proxies `/api` to `http://localhost:8787`. Vendor applications, products, and marketplace records persist in `server/data/marketplace.json`.
+Set `VITE_API_URL` to the API origin when using another environment. The value is the origin only; the frontend adds `/api/v1`.
 
-## Demo admin
+```sh
+VITE_API_URL=https://trendora-api-7l0p.onrender.com npm run dev
+```
 
-- Email: `admin@trendora.demo`
+`npm run build` type-checks and builds the static frontend. API account credentials and bearer tokens are never bundled. Sign in through the website, vendor or admin panel with the matching account role.
 
-Vendors apply at `/vendor/register`. An admin reviews applications at `/admin`; approved vendors can then sign in at `/vendor` with the email and password used in their application.
+## API integration
 
-To change the local demo admin credentials, set `TRENDORA_ADMIN_EMAIL` and `TRENDORA_ADMIN_PASSWORD` before starting the API. `npm start` builds the frontend and serves it with the API from port 8787.
+The client in `src/api.ts` handles the base URL, bearer token, JSON and multipart requests, validation errors, and session expiry. `src/services/marketplace.ts` exposes the documented public, customer, vendor and admin endpoints. Product listings and detail pages, customer and vendor authentication, product reviews, saved addresses, order placement, returns and vendor workspace data use the hosted API.
 
-This file-backed API is intended for local demos. A public deployment should use managed database storage, HTTPS, and production account/session controls.
-
-## Deployment
-
-The Render Blueprint in [`render.yaml`](render.yaml) builds and serves the storefront and API together. Create a new Blueprint from this GitHub repository, then set `TRENDORA_ADMIN_EMAIL` and `TRENDORA_ADMIN_PASSWORD` when Render prompts for the required secrets.
-
-GitHub Pages publishes the static storefront. Vendor registration, account sign-in, and admin approval require the separate Node API and are not available on this static Pages deployment.
-
-The free Blueprint uses the server's local JSON store, which can be reset when the service restarts or redeploys. Attach persistent storage or move to a managed database before relying on public vendor applications and approvals.
+For cross-origin deployments, the API must allow the frontend origin and the `Authorization` header. The API documentation supplied with this project describes endpoint payloads, role requirements and response shapes.

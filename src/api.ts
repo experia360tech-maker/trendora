@@ -5,7 +5,7 @@ export type ApiError = Error & { status?: number; fields?: Record<string, string
 
 const configuredOrigin = (import.meta.env.VITE_API_URL || 'https://trendora-api-7l0p.onrender.com').trim().replace(/\/$/, '');
 const origin = new URL(configuredOrigin).origin;
-const base = `${origin}/api/v1`;
+const base = import.meta.env.DEV ? '/api/v1' : `${origin}/api/v1`;
 const tunnelHeaders = new URL(origin).hostname.endsWith('.ngrok-free.dev') ? { 'ngrok-skip-browser-warning': 'true' } : {};
 const tokenKey = 'trendora-token';
 const panelKey = 'trendora-panel';
@@ -60,12 +60,30 @@ export const rowsOf = <T,>(response: any): T[] => {
   return candidates.find(Array.isArray) ?? [];
 };
 export async function login(email: string, password: string, panel: 'website' | 'vendor' | 'admin') {
-  const response = await api<any>('/auth/login', { method: 'POST', auth: false, body: JSON.stringify({ email: email.trim(), password, panel }) });
-  const session = dataOf<any>(response);
-  const token = session?.token || session?.access_token || session?.accessToken;
-  const user = session?.user || session?.customer;
-  if (!token || !user) throw new Error('The login service did not return a complete session. Please try again or contact support.');
+  const credentials = { email: email.trim().toLowerCase(), password, ...(panel === 'website' ? {} : { panel }) };
+  const response = await api<any>('/auth/login', { method: 'POST', auth: false, body: JSON.stringify(credentials) });
+  let session: any = response;
+  for (let depth = 0; depth < 4 && session?.data && typeof session.data === 'object'; depth++) {
+    if (session.token || session.access_token || session.accessToken || session.user || session.customer) break;
+    session = session.data;
+  }
+  const token = session?.token || session?.access_token || session?.accessToken || session?.access?.token;
+  let user = session?.user || session?.customer;
+  if (!token) throw new Error('The login service did not return an access token. Please try again or contact support.');
   setToken(String(token), panel);
   localStorage.removeItem(tokenKey);
+  if (!user) {
+    try {
+      const profile = await api<any>('/auth/me');
+      user = profile?.user || profile?.data?.user || profile?.data || profile;
+    } catch (error) {
+      setToken(null, panel);
+      throw error;
+    }
+  }
+  if (!user || !user.email) {
+    setToken(null, panel);
+    throw new Error('The login service returned an access token but no account profile. Please contact support.');
+  }
   return { ...session, token: String(token), user: normalizeUser(user) };
 }

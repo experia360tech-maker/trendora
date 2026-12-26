@@ -17,5 +17,5 @@ export default defineConfig({
       },
     },
   },
-  server: { port: 8764 },
+  server: { port: 8080 },
 });

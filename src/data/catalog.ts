@@ -4,4 +4,5 @@ export type CatalogProduct = {
   colors:string[]; sizes:string[]; image:string; images:string[]; tag?:string;
   stock:number; discount:number; description:string; material:string; care:string;
   popularity:number; isNew:boolean; occasion:string;
+  variantOptions?:{id:number;size:string;color:string;stock:number}[];
 };

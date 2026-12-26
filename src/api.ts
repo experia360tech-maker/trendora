@@ -18,19 +18,20 @@ export function normalizeUser(user: MarketplaceUser): MarketplaceUser & { name: 
   return { ...user, name, role } as MarketplaceUser & { name: string; role: 'admin' | 'vendor' | 'customer' };
 }
 
-export async function api<T = any>(path: string, options: RequestInit = {}): Promise<T> {
-  const headers = new Headers(options.headers);
+export async function api<T = any>(path: string, options: RequestInit & { auth?: boolean } = {}): Promise<T> {
+  const { auth = true, ...requestOptions } = options;
+  const headers = new Headers(requestOptions.headers);
   const wantsFile = headers.get('X-Response-File') === 'true';
   headers.delete('X-Response-File');
   headers.set('Accept', 'application/json');
   Object.entries(tunnelHeaders).forEach(([key, value]) => headers.set(key, value));
-  const isForm = options.body instanceof FormData;
-  if (options.body !== undefined && !isForm && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
-  const token = currentToken();
+  const isForm = requestOptions.body instanceof FormData;
+  if (requestOptions.body !== undefined && !isForm && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
+  const token = auth ? currentToken() : null;
   if (token && !headers.has('Authorization')) headers.set('Authorization', `Bearer ${token}`);
   const route = path.startsWith('/') ? path : `/${path}`;
   let response: Response;
-  try { response = await fetch(`${base}${route}`, { ...options, headers }); }
+  try { response = await fetch(`${base}${route}`, { ...requestOptions, headers }); }
   catch { throw Object.assign(new Error('Could not reach the Trendora API. Check your connection and try again.'), { status: 0 }) as ApiError; }
   if (wantsFile) {
     if (!response.ok) throw await makeApiError(response);
@@ -38,7 +39,7 @@ export async function api<T = any>(path: string, options: RequestInit = {}): Pro
   }
   const result = response.status === 204 ? null : await response.json().catch(() => null);
   if (!response.ok) {
-    if (response.status === 401) setToken(null);
+    if (response.status === 401 && auth) setToken(null);
     const error = new Error(result?.message || response.statusText || 'The request could not be completed.') as ApiError;
     error.status = response.status; error.fields = result?.errors || {}; throw error;
   }
@@ -54,6 +55,6 @@ async function makeApiError(response: Response): Promise<ApiError> {
 export const dataOf = <T,>(response: any): T => (response?.data ?? response) as T;
 export const rowsOf = <T,>(response: any): T[] => Array.isArray(response) ? response : Array.isArray(response?.data) ? response.data : Array.isArray(response?.items) ? response.items : [];
 export async function login(email: string, password: string, panel: 'website' | 'vendor' | 'admin') {
-  const session = await api<{ token: string; user: MarketplaceUser }>('/auth/login', { method: 'POST', body: JSON.stringify({ email, password, panel }), headers: { 'X-Session-Panel': panel } });
+  const session = await api<{ token: string; user: MarketplaceUser }>('/auth/login', { method: 'POST', auth: false, body: JSON.stringify({ email, password, panel }) });
   setToken(session.token,panel); localStorage.removeItem(tokenKey); return { ...session, user: normalizeUser(session.user) };
 }

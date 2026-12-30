@@ -5,7 +5,7 @@ export type ApiError = Error & { status?: number; fields?: Record<string, string
 
 const configuredOrigin = (import.meta.env.VITE_API_URL || 'https://trendora-api-7l0p.onrender.com').trim().replace(/\/$/, '');
 const origin = new URL(configuredOrigin).origin;
-const base = import.meta.env.DEV ? '/api/v1' : `${origin}/api/v1`;
+const base = import.meta.env.DEV || import.meta.env.VITE_API_PROXY === 'true' ? '/api/v1' : `${origin}/api/v1`;
 const tunnelHeaders = new URL(origin).hostname.endsWith('.ngrok-free.dev') ? { 'ngrok-skip-browser-warning': 'true' } : {};
 const tokenKey = 'trendora-token';
 const panelKey = 'trendora-panel';
